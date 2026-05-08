@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Спряжение французских глаголов</title>
+    <style>
+        /* Минимальный сброс, только для читаемости — без дизайна */
+        body {
+            margin: 0;
+            padding: 8px;
+            font-family: system-ui, 'Segoe UI', 'Roboto', monospace;
+            background: white;
+            color: black;
+            font-size: 14px;
+            line-height: 1.35;
+        }
+        /* Всё в левом верхнем углу, без отступов и центрирования */
+        table, div, form, h1, h2, p {
+            margin: 0;
+            padding: 0;
+            border: 0;
+        }
+        .verb-form-row {
+            margin-bottom: 4px;
+        }
+        .tense-table {
+            border-collapse: collapse;
+            width: auto;
+            margin-top: 12px;
+            margin-bottom: 18px;
+        }
+        .tense-table td, .tense-table th {
+            padding: 3px 8px 3px 0;
+            vertical-align: top;
+            text-align: left;
+            font-size: 13px;
+        }
+        .pronoun-cell {
+            font-weight: 600;
+            white-space: nowrap;
+            padding-right: 12px;
+        }
+        .verb-cell {
+            font-family: 'Courier New', monospace;
+            word-break: break-word;
+        }
+        .explanation {
+            font-size: 12px;
+            color: #3d3d3d;
+            margin-top: 4px;
+            margin-bottom: 12px;
+            border-left: 2px solid #aaa;
+            padding-left: 8px;
+        }
+        hr {
+            margin: 8px 0;
+            border: none;
+            border-top: 1px solid #ccc;
+        }
+        input, button {
+            font-size: 15px;
+            padding: 4px 6px;
+            font-family: monospace;
+        }
+        .error-msg {
+            color: #b00020;
+            margin: 8px 0;
+            font-weight: bold;
+        }
+        h1 {
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        .small-note {
+            font-size: 11px;
+            color: #555;
+            margin-top: 12px;
+        }
+    </style>
+</head>
+<body>
+
+<h1>Спрягатор французских глаголов</h1>
+<p style="margin-bottom:6px;">Введите инфинитив (parler, finir, prendre, être...)</p>
+
+<div>
+    <input type="text" id="verbInput" value="parler" style="width: 180px; max-width: 70%;">
+    <button id="conjugateBtn">Спрячь</button>
+</div>
+
+<div id="errorBlock" class="error-msg" style="display:none;"></div>
+<div id="resultBlock"></div>
+
+<div class="small-note">
+    ✔ 8 времён: Présent, Imparfait, Futur simple, Conditionnel, Subjonctif, Passé composé, Plus-que-parfait, Futur antérieur.<br>
+    ✔ Поддерживаются правильные -er, -ir (2 группа) и основные неправильные (être, avoir, aller, faire, prendre, voir, vouloir, pouvoir, devoir, venir, dire, mettre, ouvrir...).<br>
+    ✔ Для очень слабых телефонов / старых браузеров.
+</div>
+
+<script>
+    // ES5, без let/const, без Set/Map, без addEventListener (onclick + onkeypress)
+    // старый добрый код, минимальные операции
+
+    // -------- СЛОВАРИ (обычные объекты) --------
+    var etreAuxVerbs = {
+        "aller": 1, "venir": 1, "devenir": 1, "revenir": 1, "monter": 1,
+        "descendre": 1, "sortir": 1, "partir": 1, "rentrer": 1, "retourner": 1,
+        "arriver": 1, "mourir": 1, "naitre": 1, "passer": 1, "rester": 1,
+        "entrer": 1, "tomber": 1, "intervenir": 1, "parvenir": 1, "apparaitre": 1
+    };
+    
+    // причастия для неправильных
+    var pastPartMap = {
+        "etre": "ete", "avoir": "eu", "faire": "fait", "prendre": "pris", "mettre": "mis",
+        "dire": "dit", "ecrire": "ecrit", "ouvrir": "ouvert", "offrir": "offert", "couvrir": "couvert",
+        "savoir": "su", "voir": "vu", "vouloir": "voulu", "pouvoir": "pu", "devoir": "du",
+        "venir": "venu", "devenir": "devenu", "revenir": "revenu", "tenir": "tenu", "obtenir": "obtenu",
+        "recevoir": "recu", "apercevoir": "apercu", "connaitre": "connu", "paraitre": "paru",
+        "naitre": "ne", "mourir": "mort", "courir": "couru", "valoir": "valu", "falloir": "fallu",
+        "pleuvoir": "plu", "asseoir": "assis", "resoudre": "resolu", "conduire": "conduit",
+        "traduire": "traduit", "construire": "construit", "peindre": "peint", "craindre": "craint",
+        "joindre": "joint", "boire": "bu", "croire": "cru", "lire": "lu", "rire": "ri", "sourire": "souri"
+    };
+    
+    // основа futur / conditionnel
+    var futurStems = {
+        "etre": "ser", "avoir": "aur", "aller": "ir", "faire": "fer", "venir": "viendr",
+        "devenir": "deviendr", "revenir": "reviendr", "tenir": "tiendr", "obtenir": "obtiendr",
+        "vouloir": "voudr", "pouvoir": "pourr", "devoir": "devr", "savoir": "saur",
+        "voir": "verr", "recevoir": "recevr", "apercevoir": "apercevr", "courir": "courr",
+        "mourir": "mourr", "envoyer": "enverr", "renvoyer": "renverr", "falloir": "faudr",
+        "pleuvoir": "pleuvr", "valoir": "vaudr", "asseoir": "assoier"
+    };
+    
+    // основа subjonctif
+    var subjStems = {
+        "etre": "soi", "avoir": "ai", "aller": "aille", "faire": "fass", "prendre": "prenn",
+        "venir": "vienn", "devenir": "devienn", "revenir": "revienn", "vouloir": "veuill",
+        "pouvoir": "puiss", "savoir": "sach", "voir": "voi", "recevoir": "reçoiv",
+        "mourir": "meur", "courir": "cour", "tenir": "tienn", "obtenir": "obtienn"
+    };
+    
+    function isRegularEr(verb) {
+        if(verb === "aller") return false;
+        if(verb.indexOf("er") === verb.length-2 && verb.length > 2) {
+            // исключить распространённые неправильные на -er
+            if(verb === "aller") return false;
+            return true;
+        }
+        return false;
+    }
+    
+    function isSecondGroupIr(verb) {
+        var secondList = ["finir","choisir","reussir","grandir","rougir","palir","nourrir","reflechir","batir","etablir"];
+        for(var i=0; i<secondList.length; i++) {
+            if(secondList[i] === verb) return true;
+        }
+        if(verb.indexOf("ir") === verb.length-2 && !isIrregularCommon(verb) && verb !== "mourir" && verb !== "courir" && verb !== "partir" && verb !== "sortir" && verb !== "dormir" && verb !== "servir") {
+            return true;
+        }
+        return false;
+    }
+    
+    function isIrregularCommon(verb) {
+        var irregulars = ["etre","avoir","aller","faire","prendre","mettre","dire","ecrire","ouvrir","offrir","couvrir","savoir","voir","vouloir","pouvoir","devoir","venir","devenir","revenir","tenir","obtenir","recevoir","apercevoir","connaitre","paraitre","naitre","mourir","courir","valoir","falloir","pleuvoir","asseoir","resoudre","conduire","traduire","construire","peindre","craindre","joindre","boire","croire","lire","rire","sourire","partir","sortir","dormir","sentir","mentir","servir"];
+        for(var i=0; i<irregulars.length; i++) {
+            if(irregulars[i] === verb) return true;
+        }
+        return false;
+    }
+    
+    function getPresentStem(verb) {
+        if(verb === "etre") return "et";
+        if(verb === "avoir") return "av";
+        if(verb === "aller") return "v";
+        if(verb === "faire") return "f";
+        if(verb === "prendre") return "pren";
+        if(verb === "mettre") return "mett";
+        if(verb === "dire") return "d";
+        if(verb === "ecrire") return "ecriv";
+        if(verb === "ouvrir") return "ouvr";
+        if(verb === "offrir") return "offr";
+        if(verb === "savoir") return "sav";
+        if(verb === "voir") return "voi";
+        if(verb === "vouloir") return "veul";
+        if(verb === "pouvoir") return "peuv";
+        if(verb === "devoir") return "doiv";
+        if(verb === "venir") return "vienn";
+        if(verb === "tenir") return "tienn";
+        if(verb === "recevoir") return "reçoiv";
+        if(verb === "connaitre") return "connaiss";
+        if(verb === "paraitre") return "paraiss";
+        if(verb === "naitre") return "naiss";
+        if(verb === "mourir") return "meur";
+        if(verb === "courir") return "cour";
+        if(verb === "partir") return "part";
+        if(verb === "sortir") return "sort";
+        if(verb === "dormir") return "dorm";
+        if(verb === "sentir") return "sent";
+        if(verb === "servir") return "serv";
+        if(isRegularEr(verb)) return verb.substring(0, verb.length-2);
+        if(isSecondGroupIr(verb)) return verb.substring(0, verb.length-2);
+        if(verb.indexOf("ir") === verb.length-2) return verb.substring(0, verb.length-2);
+        if(verb.indexOf("re") === verb.length-2) return verb.substring(0, verb.length-2);
+        if(verb.indexOf("oir") === verb.length-3) return verb.substring(0, verb.length-3);
+        return verb;
+    }
+    
+    function getPresentForms(verb) {
+        var stem = getPresentStem(verb);
+        if(verb === "etre") return ["suis","es","est","sommes","etes","sont"];
+        if(verb === "avoir") return ["ai","as","a","avons","avez","ont"];
+        if(verb === "aller") return ["vais","vas","va","allons","allez","vont"];
+        if(verb === "faire") return ["fais","fais","fait","faisons","faites","font"];
+        if(verb === "prendre") return ["prends","prends","prend","prenons","prenez","prennent"];
+        if(verb === "mettre") return ["mets","mets","met","mettons","mettez","mettent"];
+        if(verb === "dire") return ["dis","dis","dit","disons","dites","disent"];
+        if(verb === "ecrire") return ["ecris","ecris","ecrit","ecrivons","ecrivez","ecrivent"];
+        if(verb === "ouvrir") return ["ouvre","ouvres","ouvre","ouvrons","ouvrez","ouvrent"];
+        if(verb === "savoir") return ["sais","sais","sait","savons","savez","savent"];
+        if(verb === "voir") return ["vois","vois","voit","voyons","voyez","voient"];
+        if(verb === "vouloir") return ["veux","veux","veut","voulons","voulez","veulent"];
+        if(verb === "pouvoir") return ["peux","peux","peut","pouvons","pouvez","peuvent"];
+        if(verb === "devoir") return ["dois","dois","doit","devons","devez","doivent"];
+        if(verb === "venir") return ["viens","viens","vient","venons","venez","viennent"];
+        if(verb === "tenir") return ["tiens","tiens","tient","tenons","tenez","tiennent"];
+        if(verb === "recevoir") return ["recots","recots","recot","recevons","recevez","reçoivent"];
+        if(verb === "connaitre") return ["connais","connais","connait","connaissons","connaissez","connaissent"];
+        if(verb === "mourir") return ["meurs","meurs","meurt","mourons","mourez","meurent"];
+        if(verb === "courir") return ["cours","cours","court","courons","courez","courent"];
+        if(verb === "partir") return ["pars","pars","part","partons","partez","partent"];
+        if(verb === "sortir") return ["sors","sors","sort","sortons","sortez","sortent"];
+        if(isRegularEr(verb)) {
+            return [stem+"e", stem+"es", stem+"e", stem+"ons", stem+"ez", stem+"ent"];
+        }
+        if(isSecondGroupIr(verb)) {
+            return [stem+"is", stem+"is", stem+"it", stem+"issons", stem+"issez", stem+"issent"];
+        }
+        if(verb.indexOf("ir") === verb.length-2) {
+            return [stem+"is", stem+"is", stem+"it", stem+"ons", stem+"ez", stem+"ent"];
+        }
+        if(verb.indexOf("re") === verb.length-2) {
+            var s = stem;
+            return [s+"s", s+"s", s, s+"ons", s+"ez", s+"ent"];
+        }
+        return [stem+"e", stem+"es", stem+"e", stem+"ons", stem+"ez", stem+"ent"];
+    }
+    
+    function getImparfaitForms(verb) {
+        var presNous = getPresentForms(verb)[3];
+        var stem = presNous;
+        if(stem.indexOf("ons") === stem.length-3) stem = stem.substring(0, stem.length-3);
+        if(verb === "etre") stem = "et";
+        var endings = ["ais","ais","ait","ions","iez","aient"];
+        var res = [];
+        for(var i=0; i<endings.length; i++) res.push(stem + endings[i]);
+        return res;
+    }
+    
+    function getFuturForms(verb) {
+        var stem = futurStems[verb];
+        if(!stem) {
+            if(isRegularEr(verb)) stem = verb.substring(0, verb.length-1);
+            else if(isSecondGroupIr(verb)) stem = verb.substring(0, verb.length-1);
+            else stem = verb + "r";
+        }
+        if(stem.indexOf("r") !== stem.length-1 && stem.indexOf("rr") !== stem.length-2 && verb !== "etre" && verb !== "avoir") stem = stem + "r";
+        var endings = ["ai","as","a","ons","ez","ont"];
+        var res = [];
+        for(var i=0; i<endings.length; i++) res.push(stem + endings[i]);
+        return res;
+    }
+    
+    function getConditionnelForms(verb) {
+        var stem = futurStems[verb];
+        if(!stem) {
+            if(isRegularEr(verb)) stem = verb.substring(0, verb.length-1);
+            else if(isSecondGroupIr(verb)) stem = verb.substring(0, verb.length-1);
+            else stem = verb + "r";
+        }
+        if(stem.indexOf("r") !== stem.length-1 && stem.indexOf("rr") !== stem.length-2 && verb !== "etre" && verb !== "avoir") stem = stem + "r";
+        var endings = ["ais","ais","ait","ions","iez","aient"];
+        var res = [];
+        for(var i=0; i<endings.length; i++) res.push(stem + endings[i]);
+        return res;
+    }
+    
+    function getSubjonctifForms(verb) {
+        if(verb === "etre") return ["sois","sois","soit","soyons","soyez","soient"];
+        if(verb === "avoir") return ["aie","aies","ait","ayons","ayez","aient"];
+        var stem = subjStems[verb];
+        if(!stem) {
+            var thirdPlur = getPresentForms(verb)[5];
+            if(thirdPlur && thirdPlur.indexOf("ent") === thirdPlur.length-3) {
+                stem = thirdPlur.substring(0, thirdPlur.length-3);
+            } else {
+                stem = getPresentStem(verb);
+            }
+        }
+        var endings = ["e","es","e","ions","iez","ent"];
+        var res = [];
+        for(var i=0; i<endings.length; i++) res.push(stem + endings[i]);
+        return res;
+    }
+    
+    function getPasseComposeForms(verb) {
+        var aux = etreAuxVerbs[verb] ? "etre" : "avoir";
+        var pastPart = pastPartMap[verb];
+        if(!pastPart) {
+            if(isRegularEr(verb)) pastPart = verb.substring(0, verb.length-2) + "e";
+            else if(isSecondGroupIr(verb)) pastPart = verb.substring(0, verb.length-2) + "i";
+            else if(verb.indexOf("re") === verb.length-2) pastPart = verb.substring(0, verb.length-2) + "u";
+            else pastPart = verb.substring(0, verb.length-2) + "i";
+        }
+        var auxPres = getPresentForms(aux);
+        var forms = [];
+        if(aux === "etre") {
+            var basePart = pastPart;
+            for(var i=0; i<6; i++) {
+                var add = (i>=3) ? "s" : "";
+                forms.push(auxPres[i] + " " + basePart + add);
+            }
+            if(verb === "aller") {
+                return ["suis alle(e)","es alle(e)","est alle(e)","sommes alle(e)s","etes alle(e)s","sont alle(e)s"];
+            }
+        } else {
+            for(var j=0; j<6; j++) forms.push(auxPres[j] + " " + pastPart);
+        }
+        return forms;
+    }
+    
+    function getPlusQueParfaitForms(verb) {
+        var aux = etreAuxVerbs[verb] ? "etre" : "avoir";
+        var pastPart = pastPartMap[verb];
+        if(!pastPart) {
+            if(isRegularEr(verb)) pastPart = verb.substring(0, verb.length-2) + "e";
+            else if(isSecondGroupIr(verb)) pastPart = verb.substring(0, verb.length-2) + "i";
+            else pastPart = verb.substring(0, verb.length-2) + "u";
+        }
+        var auxImparf = getImparfaitForms(aux);
+        var forms = [];
+        if(aux === "etre") {
+            for(var i=0; i<6; i++) {
+                var add = (i>=3) ? "s" : "";
+                forms.push(auxImparf[i] + " " + pastPart + add);
+            }
+        } else {
+            for(var j=0; j<6; j++) forms.push(auxImparf[j] + " " + pastPart);
+        }
+        return forms;
+    }
+    
+    function getFuturAnterieurForms(verb) {
+        var aux = etreAuxVerbs[verb] ? "etre" : "avoir";
+        var pastPart = pastPartMap[verb];
+        if(!pastPart) {
+            if(isRegularEr(verb)) pastPart = verb.substring(0, verb.length-2) + "e";
+            else if(isSecondGroupIr(verb)) pastPart = verb.substring(0, verb.length-2) + "i";
+            else pastPart = verb.substring(0, verb.length-2) + "u";
+        }
+        var auxFutur = getFuturForms(aux);
+        var forms = [];
+        if(aux === "etre") {
+            for(var i=0; i<6; i++) {
+                var add = (i>=3) ? "s" : "";
+                forms.push(auxFutur[i] + " " + pastPart + add);
+            }
+        } else {
+            for(var j=0; j<6; j++) forms.push(auxFutur[j] + " " + pastPart);
+        }
+        return forms;
+    }
+    
+    var pronouns = ["je", "tu", "il/elle/on", "nous", "vous", "ils/elles"];
+    
+    function renderTense(title, explanation, formsArray) {
+        if(!formsArray || formsArray.length !== 6) return "";
+        var html = '<div style="margin-top:14px;"><strong>' + title + '</strong><br><div class="explanation">' + explanation + '</div>';
+        html += '<table class="tense-table">';
+        for(var i=0; i<6; i++) {
+            html += '<tr><td class="pronoun-cell">' + pronouns[i] + '</td><td class="verb-cell">' + formsArray[i] + '</td></tr>';
+        }
+        html += '</table></div><hr>';
+        return html;
+    }
+    
+    function displayConjugation(verb) {
+        var v = verb.trim().toLowerCase();
+        if(v === "") return "error:Введите глагол";
+        if(!/^[a-zàâçéèêëîïôûùüÿæœ]+$/.test(v)) {
+            return "error:Только буквы a-z, без цифр";
+        }
+        // синонимы для удобства
+        if(v === "naître") v = "naitre";
+        if(v === "paraître") v = "paraitre";
+        if(v === "connaître") v = "connaitre";
+        if(v === "apparaître") v = "apparaitre";
+        
+        var tenseData = [
+            {name:"Présent (настоящее)", expl:"Действие сейчас / привычка / факт", fn:function(){ return getPresentForms(v); }},
+            {name:"Imparfait (незавершённое прошедшее)", expl:"Описание в прошлом / привычное действие / фон", fn:function(){ return getImparfaitForms(v); }},
+            {name:"Futur simple (будущее)", expl:"Будущее действие", fn:function(){ return getFuturForms(v); }},
+            {name:"Conditionnel (условное)", expl:"Вежливость / желание / 'бы'", fn:function(){ return getConditionnelForms(v); }},
+            {name:"Subjonctif présent (сослагательное)", expl:"Сомнение, желание, эмоции", fn:function(){ return getSubjonctifForms(v); }},
+            {name:"Passé composé (прошедшее соверш.)", expl:"Завершённое действие в прошлом", fn:function(){ return getPasseComposeForms(v); }},
+            {name:"Plus-que-parfait (предпрошедшее)", expl:"Действие, предшествовавшее другому в прошлом", fn:function(){ return getPlusQueParfaitForms(v); }},
+            {name:"Futur antérieur (будущее заверш.)", expl:"Действие, которое завершится до другого в будущем", fn:function(){ return getFuturAnterieurForms(v); }}
+        ];
+        
+        var resultHtml = "";
+        for(var t=0; t<tenseData.length; t++) {
+            try {
+                var forms = tenseData[t].fn();
+                resultHtml += renderTense(tenseData[t].name, tenseData[t].expl, forms);
+            } catch(e) {
+                resultHtml += '<div style="color:#b00;">✖ Ошибка в '+tenseData[t].name+'</div>';
+            }
+        }
+        return resultHtml;
+    }
+    
+    // работа без addEventListener — attachEvent для старых IE? но onclick и onkeypress достаточно
+    var inputEl = document.getElementById('verbInput');
+    var btnEl = document.getElementById('conjugateBtn');
+    var errorDiv = document.getElementById('errorBlock');
+    var resultDiv = document.getElementById('resultBlock');
+    
+    function runConjugation() {
+        var raw = inputEl.value;
+        var out = displayConjugation(raw);
+        if(typeof out === "string" && out.indexOf("error:") === 0) {
+            errorDiv.style.display = "block";
+            errorDiv.innerHTML = out.replace("error:", "");
+            resultDiv.innerHTML = "";
+        } else {
+            errorDiv.style.display = "none";
+            resultDiv.innerHTML = out;
+        }
+    }
+    
+    // для старых браузеров присваиваем свойства onclick
+    btnEl.onclick = function() { runConjugation(); };
+    inputEl.onkeypress = function(e) {
+        if(!e) e = window.event;
+        var keyCode = e.keyCode || e.which;
+        if(keyCode === 13) {
+            runConjugation();
+            return false;
+        }
+        return true;
+    };
+    
+    // начальный показ для примера
+    runConjugation();
+</script>
+</body>
+</html>
